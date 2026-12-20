@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gestion de Parc à Conteneurs</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background-color: #f4f6f9; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    .stat-card { border-radius: 10px; border: none; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+    .table-container { background: #fff; border-radius: 10px; padding: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    .badge-20 { background-color: #0d6efd; }
+    .badge-40 { background-color: #6f42c1; }
+  </style>
+</head>
+<body>
+
+<div class="container-fluid py-3">
+  <!-- شريط الإحصائيات -->
+  <div class="row g-3 mb-3 text-center">
+    <div class="col-6 col-md-3">
+      <div class="card stat-card p-3 bg-primary text-white">
+        <h6 class="mb-1">Total Conteneurs</h6>
+        <h3 class="mb-0" id="statTotal">0</h3>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card p-3 bg-info text-dark">
+        <h6 class="mb-1">20' (DV/OT/RF)</h6>
+        <h3 class="mb-0" id="stat20">0</h3>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card p-3 bg-secondary text-white">
+        <h6 class="mb-1">40' / 45' (HC/DV)</h6>
+        <h3 class="mb-0" id="stat40">0</h3>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card p-3 bg-success text-white">
+        <h6 class="mb-1">Restitués</h6>
+        <h3 class="mb-0" id="statRestit">0</h3>
+      </div>
+    </div>
+  </div>
+
+  <!-- أدوات التحكم والفلترة -->
+  <div class="table-container mb-3">
+    <div class="row g-2 align-items-center">
+      <div class="col-md-2">
+        <select id="sheetSelector" class="form-select border-primary fw-bold" onchange="loadData(this.value)">
+          <option value="">Chargement feuilles...</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <input type="text" id="searchInput" class="form-control" placeholder="Rechercher Référence, BL, Client...">
+      </div>
+      <div class="col-md-2">
+        <select id="filterArmateur" class="form-select">
+          <option value="">Tous les Armateurs</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <select id="filterStatut" class="form-select">
+          <option value="">Tous les Statuts</option>
+        </select>
+      </div>
+      <div class="col-md-3 text-end">
+        <button class="btn btn-warning btn-sm" id="syncBtn" onclick="triggerSync()">🔄 Sync</button>
+        <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#containerModal" onclick="openAddModal()">+ Ajouter</button>
+        <button class="btn btn-outline-dark btn-sm" onclick="exportCSV()">Excel/CSV</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- جدول البيانات -->
+  <div class="table-container table-responsive">
+    <table class="table table-hover table-bordered align-middle text-nowrap" style="font-size: 0.86rem;">
+      <thead class="table-dark">
+        <tr>
+          <th>Armateur</th>
+          <th>Référence</th>
+          <th>Type</th>
+          <th>N° BL</th>
+          <th>N° Voyage</th>
+          <th>Navire</th>
+          <th>Client</th>
+          <th>Transitaire</th>
+          <th>Date d'arrivé</th>
+          <th>Date restitution</th>
+          <th>Etat</th>
+          <th>Statut</th>
+          <th>Commentaire</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <tr><td colspan="14" class="text-center py-4">Chargement des données...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- نافذة الإضافة والتعديل -->
+<div class="modal fade" id="containerModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modalTitle">Ajouter un Conteneur</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="containerForm" class="row g-2">
+          <input type="hidden" id="rowIndex">
+          <div class="col-md-4"><label class="form-label">Armateur</label><input type="text" class="form-control" id="f_Armateur" required></div>
+          <div class="col-md-4"><label class="form-label">Référence</label><input type="text" class="form-control" id="f_Reference" required></div>
+          <div class="col-md-4"><label class="form-label">Type</label><input type="text" class="form-control" id="f_Type" required></div>
+          <div class="col-md-4"><label class="form-label">N° BL</label><input type="text" class="form-control" id="f_BL"></div>
+          <div class="col-md-4"><label class="form-label">N° Voyage</label><input type="text" class="form-control" id="f_Voyage"></div>
+          <div class="col-md-4"><label class="form-label">Navire</label><input type="text" class="form-control" id="f_Navire"></div>
+          <div class="col-md-6"><label class="form-label">Client</label><input type="text" class="form-control" id="f_Client"></div>
+          <div class="col-md-6"><label class="form-label">Transitaire</label><input type="text" class="form-control" id="f_Transitaire"></div>
+          <div class="col-md-6"><label class="form-label">Date d'arrivé</label><input type="date" class="form-control" id="f_DateArrive"></div>
+          <div class="col-md-6"><label class="form-label">Date de restitution</label><input type="date" class="form-control" id="f_DateRestit"></div>
+          <div class="col-md-6"><label class="form-label">Etat</label><input type="text" class="form-control" id="f_Etat"></div>
+          <div class="col-md-6"><label class="form-label">Statut</label><input type="text" class="form-control" id="f_Statut"></div>
+          <div class="col-12"><label class="form-label">Commentaire</label><textarea class="form-control" id="f_Commentaire" rows="2"></textarea></div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+        <button type="button" class="btn btn-primary" onclick="saveData()">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  const API_URL = "https://script.google.com/macros/s/AKfycbyRi7xxyxOluawl28WNkfyOpqNEFTdJbZZromknharQemjDb669AgsHMpSGDXWg8hbT/exec"; // <-- الصق رابط /exec هنا
+  let allData = [];
+  let currentSheetName = "";
+
+  async function loadData(sheetName = "") {
+    const tbody = document.getElementById("tableBody");
+    tbody.innerHTML = '<tr><td colspan="14" class="text-center py-4">Chargement...</td></tr>';
+    try {
+      const url = sheetName ? `${API_URL}?sheet=${encodeURIComponent(sheetName)}` : API_URL;
+      const res = await fetch(url);
+      const result = await res.json();
+      
+      allData = result.data || [];
+      currentSheetName = result.currentSheet || "";
+
+      if (result.sheets) {
+        const sheetSel = document.getElementById("sheetSelector");
+        sheetSel.innerHTML = result.sheets.map(s => 
+          `<option value="${s}" ${s === currentSheetName ? 'selected' : ''}>📄 ${s}</option>`
+        ).join('');
+      }
+
+      populateFilters();
+      renderTable(allData);
+    } catch (err) {
+      tbody.innerHTML = '<tr><td colspan="14" class="text-center text-danger">Erreur de connexion à Google Sheets</td></tr>';
+    }
+  }
+
+  function populateFilters() {
+    const armateurs = [...new Set(allData.map(d => d["Armateur"]).filter(Boolean))];
+    const statuts = [...new Set(allData.map(d => d["Statut"]).filter(Boolean))];
+    
+    document.getElementById("filterArmateur").innerHTML = '<option value="">Tous les Armateurs</option>' + armateurs.map(a => `<option value="${a}">${a}</option>`).join('');
+    document.getElementById("filterStatut").innerHTML = '<option value="">Tous les Statuts</option>' + statuts.map(s => `<option value="${s}">${s}</option>`).join('');
+  }
+
+  function renderTable(data) {
+    const tbody = document.getElementById("tableBody");
+    tbody.innerHTML = "";
+    let c20 = 0, c40 = 0, cRestit = 0;
+
+    data.forEach(row => {
+      const type = String(row["Type"] || "");
+      if (type.startsWith("20")) c20++;
+      if (type.startsWith("40") || type.startsWith("45")) c40++;
+      if (row["Date de restitution"] || String(row["Statut"]).toLowerCase().includes("restit")) cRestit++;
+
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><strong>${row["Armateur"] || ""}</strong></td>
+        <td class="fw-bold text-primary">${row["Référence"] || ""}</td>
+        <td><span class="badge ${type.startsWith('20') ? 'badge-20' : 'badge-40'}">${type}</span></td>
+        <td>${row["N° BL"] || ""}</td>
+        <td>${row["N° Voyage"] || ""}</td>
+        <td>${row["Navire"] || ""}</td>
+        <td>${row["Client"] || ""}</td>
+        <td>${row["Transitaire"] || ""}</td>
+        <td>${row["Date d'arrivé"] || ""}</td>
+        <td>${row["Date de restitution"] || ""}</td>
+        <td>${row["Etat"] || ""}</td>
+        <td><span class="badge bg-warning text-dark">${row["Statut"] || ""}</span></td>
+        <td>${row["Commentaire"] || ""}</td>
+        <td><button class="btn btn-sm btn-outline-secondary" onclick='openEditModal(${JSON.stringify(row).replace(/'/g, "&#39;")})'>Modifier</button></td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    document.getElementById("statTotal").innerText = data.length;
+    document.getElementById("stat20").innerText = c20;
+    document.getElementById("stat40").innerText = c40;
+    document.getElementById("statRestit").innerText = cRestit;
+  }
+
+  function applyFilters() {
+    const q = document.getElementById("searchInput").value.toLowerCase();
+    const arm = document.getElementById("filterArmateur").value;
+    const stat = document.getElementById("filterStatut").value;
+
+    const filtered = allData.filter(r => {
+      const matchText = Object.values(r).some(v => String(v).toLowerCase().includes(q));
+      const matchArm = !arm || r["Armateur"] === arm;
+      const matchStat = !stat || r["Statut"] === stat;
+      return matchText && matchArm && matchStat;
+    });
+    renderTable(filtered);
+  }
+
+  document.getElementById("searchInput").addEventListener("input", applyFilters);
+  document.getElementById("filterArmateur").addEventListener("change", applyFilters);
+  document.getElementById("filterStatut").addEventListener("change", applyFilters);
+
+  async function triggerSync() {
+    const btn = document.getElementById("syncBtn");
+    btn.disabled = true;
+    btn.innerText = "⏳ Sync...";
+    await fetch(API_URL, { method: "POST", body: JSON.stringify({ action: "sync" }) });
+    btn.disabled = false;
+    btn.innerText = "🔄 Sync";
+    loadData();
+  }
+
+  function openAddModal() {
+    document.getElementById("modalTitle").innerText = "Ajouter un Conteneur";
+    document.getElementById("containerForm").reset();
+    document.getElementById("rowIndex").value = "";
+  }
+
+  function openEditModal(row) {
+    document.getElementById("modalTitle").innerText = "Modifier: " + (row["Référence"] || "");
+    document.getElementById("rowIndex").value = row.rowIndex || "";
+    document.getElementById("f_Armateur").value = row["Armateur"] || "";
+    document.getElementById("f_Reference").value = row["Référence"] || "";
+    document.getElementById("f_Type").value = row["Type"] || "";
+    document.getElementById("f_BL").value = row["N° BL"] || "";
+    document.getElementById("f_Voyage").value = row["N° Voyage"] || "";
+    document.getElementById("f_Navire").value = row["Navire"] || "";
+    document.getElementById("f_Client").value = row["Client"] || "";
+    document.getElementById("f_Transitaire").value = row["Transitaire"] || "";
+    document.getElementById("f_DateArrive").value = row["Date d'arrivé"] || "";
+    document.getElementById("f_DateRestit").value = row["Date de restitution"] || "";
+    document.getElementById("f_Etat").value = row["Etat"] || "";
+    document.getElementById("f_Statut").value = row["Statut"] || "";
+    document.getElementById("f_Commentaire").value = row["Commentaire"] || "";
+    new bootstrap.Modal(document.getElementById("containerModal")).show();
+  }
+
+  async function saveData() {
+    const rowIndex = document.getElementById("rowIndex").value;
+    const payload = {
+      action: rowIndex ? "update" : "add",
+      sheetName: currentSheetName,
+      rowIndex: rowIndex ? Number(rowIndex) : null,
+      "Armateur": document.getElementById("f_Armateur").value,
+      "Référence": document.getElementById("f_Reference").value,
+      "Type": document.getElementById("f_Type").value,
+      "N° BL": document.getElementById("f_BL").value,
+      "N° Voyage": document.getElementById("f_Voyage").value,
+      "Navire": document.getElementById("f_Navire").value,
+      "Client": document.getElementById("f_Client").value,
+      "Transitaire": document.getElementById("f_Transitaire").value,
+      "Date d'arrivé": document.getElementById("f_DateArrive").value,
+      "Date de restitution": document.getElementById("f_DateRestit").value,
+      "Etat": document.getElementById("f_Etat").value,
+      "Statut": document.getElementById("f_Statut").value,
+      "Commentaire": document.getElementById("f_Commentaire").value
+    };
+    await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
+    bootstrap.Modal.getInstance(document.getElementById("containerModal")).hide();
+    loadData(currentSheetName);
+  }
+
+  function exportCSV() {
+    const headers = ["Armateur","Référence","Type","N° BL","N° Voyage","Navire","Client","Transitaire","Date d'arrivé","Date de restitution","Etat","Statut","Commentaire"];
+    const csvRows = [headers.join(";")];
+    allData.forEach(r => {
+      csvRows.push(headers.map(h => `"${(r[h] || "").toString().replace(/"/g, '""')}"`).join(";"));
+    });
+    const blob = new Blob(["\uFEFF" + csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `Parc_${currentSheetName}_${new Date().toISOString().slice(0,10)}.csv`;
+    link.click();
+  }
+
+  loadData();
+</script>
+</body>
+</html>
